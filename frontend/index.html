@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jazbaat | Roman Urdu sentiment analyzer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;600;800&family=Noto+Nastaliq+Urdu:wght@500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ground: #0f2a27;
+      --ground-deep: #0a1f1d;
+      --ink: #ede8d8;
+      --muted: #8fa39d;
+      --line: #2a4743;
+      --pos: #f2b632;
+      --neg: #ea5b3a;
+      --neu: #cfcbbb;
+      --font: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+      --font-urdu: "Noto Nastaliq Urdu", "Jameel Noori Nastaleeq", "Segoe UI", serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html { background: var(--ground-deep); }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--ground);
+      color: var(--ink);
+      font-family: var(--font);
+      font-size: 17px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .page {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 28px 32px 56px;
+    }
+
+    /* Masthead */
+    .masthead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 18px; }
+    .brand h1 {
+      margin: 0;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1;
+    }
+    .brand .urdu {
+      font-family: var(--font-urdu);
+      font-size: 30px;
+      line-height: 1.9;
+      color: var(--pos);
+      direction: rtl;
+    }
+    .masthead p {
+      margin: 0;
+      max-width: 30ch;
+      text-align: right;
+      font-size: 15px;
+      color: var(--muted);
+    }
+
+    /* Input */
+    .compose { padding-top: 56px; }
+
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 190px;
+      padding: 0 0 18px;
+      border: 0;
+      border-bottom: 2px solid var(--line);
+      border-radius: 0;
+      background: transparent;
+      color: var(--ink);
+      caret-color: var(--pos);
+      font-family: var(--font);
+      font-size: clamp(28px, 4.6vw, 52px);
+      font-weight: 600;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      resize: none;
+      outline: none;
+      transition: border-color 0.2s ease;
+    }
+    textarea::placeholder { color: #47635e; }
+    textarea:focus { border-bottom-color: var(--pos); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px 24px;
+      margin-top: 22px;
+    }
+
+    .btn-main {
+      padding: 14px 28px;
+      border: 0;
+      border-radius: 4px;
+      background: var(--ink);
+      color: var(--ground);
+      font-family: var(--font);
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-main:hover { background: #ffffff; }
+    .btn-main:disabled { background: var(--muted); cursor: progress; }
+
+    .btn-text {
+      padding: 4px 0;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font-family: var(--font);
+      font-size: 16px;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      cursor: pointer;
+    }
+    .btn-text:hover { color: var(--ink); }
+
+    .btn-main:focus-visible,
+    .btn-text:focus-visible {
+      outline: 3px solid var(--pos);
+      outline-offset: 3px;
+    }
+
+    .count { margin-left: auto; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+    .samples {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 6px 22px;
+      margin-top: 22px;
+      color: var(--muted);
+      font-size: 15px;
+    }
+
+    .note {
+      min-height: 24px;
+      margin: 18px 0 0;
+      color: var(--pos);
+      font-size: 16px;
+    }
+
+    /* Verdict band */
+    .verdict {
+      display: grid;
+      grid-template-rows: 0fr;
+      margin-top: 28px;
+      transition: grid-template-rows 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .verdict.open { grid-template-rows: 1fr; }
+    .verdict-inner { min-height: 0; overflow: hidden; }
+
+    .panel {
+      padding: 40px 40px 36px;
+      background: var(--neu);
+      color: var(--ground);
+      transition: background 0.4s ease;
+    }
+    .verdict:not(.open) .panel { visibility: hidden; }
+    .verdict[data-sentiment="Positive"] .panel { background: var(--pos); }
+    .verdict[data-sentiment="Negative"] .panel { background: var(--neg); }
+    .verdict[data-sentiment="Neutral"]  .panel { background: var(--neu); }
+
+    .panel-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px 40px;
+    }
+    .word {
+      margin: 0;
+      font-size: clamp(64px, 15vw, 168px);
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      line-height: 0.88;
+    }
+    .sure { text-align: right; padding-bottom: 6px; }
+    .sure strong {
+      display: block;
+      font-size: clamp(34px, 5vw, 56px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .sure span { font-size: 16px; }
+
+    .split { margin-top: 34px; }
+    .track {
+      display: flex;
+      gap: 3px;
+      height: 14px;
+      background: var(--ground);
+      padding: 0;
+    }
+    .seg { height: 100%; width: 0; transition: width 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s; }
+    .seg.neg { background: var(--neg); }
+    .seg.neu { background: var(--neu); }
+    .seg.pos { background: var(--pos); }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 32px;
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+    .legend li { display: flex; align-items: center; gap: 8px; }
+    .legend i { display: inline-block; width: 12px; height: 12px; background: var(--ground); }
+    .legend .neg i { background: var(--neg); outline: 2px solid var(--ground); }
+    .legend .neu i { background: var(--neu); outline: 2px solid var(--ground); }
+    .legend .pos i { background: var(--pos); outline: 2px solid var(--ground); }
+
+    .caution { margin: 22px 0 0; font-size: 16px; font-weight: 600; }
+
+    footer {
+      margin-top: 48px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    @media (max-width: 640px) {
+      .page { padding: 20px 20px 40px; }
+      .masthead { flex-direction: column; align-items: flex-start; gap: 6px; }
+      .masthead p { text-align: left; }
+      .compose { padding-top: 36px; }
+      .panel { padding: 28px 22px 26px; }
+      .sure { text-align: left; }
+      .count { margin-left: 0; width: 100%; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div class="brand">
+        <h1>Jazbaat</h1>
+        <span class="urdu" lang="ur" aria-hidden="true">جذبات</span>
+      </div>
+      <p>Paste a Roman Urdu comment and see if it reads positive, negative or neutral.</p>
+    </header>
+
+    <main class="compose">
+      <label for="text" class="sr-only" style="position:absolute;left:-9999px;">Roman Urdu comment</label>
+      <textarea id="text" maxlength="1000" spellcheck="false" placeholder="Yahan comment likhein"></textarea>
+
+      <div class="controls">
+        <button id="go" class="btn-main" type="button">Check sentiment</button>
+        <button id="clear" class="btn-text" type="button">Clear</button>
+        <span class="count" id="count">0 of 1000</span>
+      </div>
+
+      <div class="samples">
+        <span>Real comments from the dataset:</span>
+        <button class="btn-text sample" type="button" data-text="ab achanak khawaja saad rafique ko khiyaal aagaya woh bhe peshawar mai is line pai 10 saal sai koi train nahe guzri">Train complaint</button>
+        <button class="btn-text sample" type="button" data-text="maza a gya movie dakh k">Movie praise</button>
+        <button class="btn-text sample" type="button" data-text="hakeqat hy">Plain remark</button>
+      </div>
+
+      <p class="note" id="note" role="alert"></p>
+
+      <section class="verdict" id="verdict" aria-live="polite">
+        <div class="verdict-inner">
+          <div class="panel">
+            <div class="panel-top">
+              <p class="word" id="word"></p>
+              <div class="sure">
+                <strong id="pct"></strong>
+                <span>sure</span>
+              </div>
+            </div>
+
+            <div class="split" id="split">
+              <div class="track" aria-hidden="true">
+                <div class="seg neg" id="seg-neg"></div>
+                <div class="seg neu" id="seg-neu"></div>
+                <div class="seg pos" id="seg-pos"></div>
+              </div>
+              <ul class="legend">
+                <li class="neg"><i></i>Negative <span id="v-neg"></span></li>
+                <li class="neu"><i></i>Neutral <span id="v-neu"></span></li>
+                <li class="pos"><i></i>Positive <span id="v-pos"></span></li>
+              </ul>
+            </div>
+
+            <p class="caution" id="caution"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      Fine-tuned from distilbert-base-multilingual-cased on 17,898 Roman Urdu comments. Test accuracy 79.1%. It can be wrong, especially on slang it has not seen.
+    </footer>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const textEl = $("text");
+    const goBtn = $("go");
+    const noteEl = $("note");
+    const verdictEl = $("verdict");
+
+    function updateCount() {
+      $("count").textContent = textEl.value.length + " of 1000";
+    }
+
+    function setNote(message) {
+      noteEl.textContent = message || "";
+    }
+
+    function closeVerdict() {
+      verdictEl.classList.remove("open");
+      ["neg", "neu", "pos"].forEach((k) => { $("seg-" + k).style.width = "0"; });
+    }
+
+    function pct(value) {
+      return (value * 100).toFixed(1) + "%";
+    }
+
+    function showVerdict(data) {
+      verdictEl.dataset.sentiment = data.label;
+      $("word").textContent = data.label;
+      $("pct").textContent = pct(data.score);
+
+      const split = $("split");
+      if (data.scores) {
+        split.style.display = "block";
+        $("v-neg").textContent = pct(data.scores.Negative);
+        $("v-neu").textContent = pct(data.scores.Neutral);
+        $("v-pos").textContent = pct(data.scores.Positive);
+        verdictEl.classList.add("open");
+        requestAnimationFrame(() => {
+          $("seg-neg").style.width = (data.scores.Negative * 100) + "%";
+          $("seg-neu").style.width = (data.scores.Neutral * 100) + "%";
+          $("seg-pos").style.width = (data.scores.Positive * 100) + "%";
+        });
+      } else {
+        split.style.display = "none";
+        verdictEl.classList.add("open");
+      }
+
+      $("caution").textContent = data.score < 0.6
+        ? "The model is unsure about this comment. Read the result as a guess."
+        : "";
+    }
+
+    async function check() {
+      const text = textEl.value.trim();
+      setNote("");
+      if (!text) {
+        closeVerdict();
+        setNote("Type a comment first.");
+        textEl.focus();
+        return;
+      }
+
+      goBtn.disabled = true;
+      goBtn.textContent = "Checking";
+      try {
+        const res = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text })
+        });
+        if (!res.ok) throw new Error("status " + res.status);
+        showVerdict(await res.json());
+      } catch (err) {
+        closeVerdict();
+        setNote("No answer from the server (" + err.message + "). Check that Uvicorn is running, then try again.");
+      }
+      goBtn.disabled = false;
+      goBtn.textContent = "Check sentiment";
+    }
+
+    goBtn.addEventListener("click", check);
+    $("clear").addEventListener("click", () => {
+      textEl.value = "";
+      updateCount();
+      setNote("");
+      closeVerdict();
+      textEl.focus();
+    });
+    textEl.addEventListener("input", updateCount);
+    textEl.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") check();
+    });
+    document.querySelectorAll(".sample").forEach((b) => {
+      b.addEventListener("click", () => {
+        textEl.value = b.dataset.text;
+        updateCount();
+        check();
+      });
+    });
+
+    updateCount();
+  </script>
+</body>
+</html>

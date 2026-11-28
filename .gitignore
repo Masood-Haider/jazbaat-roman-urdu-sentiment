@@ -1,0 +1,4 @@
+roman-urdu-sentiment/
+venv/
+__pycache__/
+*.pyc
